@@ -291,7 +291,7 @@ void Simulation::run() {
   MDFlexibleParticleOperations particleOperations{
       *_configuration.getParticlePropertiesLibrary(), _configuration.globalForce.value,
       _configuration.verletSkinRadius.value,          _configuration.verletRebuildFrequency.value,
-      _configuration.fastParticlesThrow.value,       _configuration.gravity.value,
+      _configuration.fastParticlesThrow.value,        _configuration.gravity.value,
   };
   autopasdm::timeintegration::StormerVerlet integrator;
 
