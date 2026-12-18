@@ -11,6 +11,7 @@
 
 #include "TypeDefinitions.h"
 #include "autopas/AutoPasDecl.h"
+#include "autopas/utils/ArrayMath.h"
 #include "autopas/utils/WrapOpenMP.h"
 #include "autopasdm/timeintegration/StormerVerlet.h"
 #include "integration/MDFlexibleParticleOperations.h"
@@ -208,6 +209,7 @@ Simulation::Simulation(const MDFlexConfig &configuration, autopasdm::Runtime &ru
         autoPas.setUseTuningLogger(_configuration.useTuningLogger.value);
         autoPas.setAoSSortingThreshold(_configuration.aosSortingThreshold.value);
         autoPas.setSoASortingThreshold(_configuration.soaSortingThreshold.value);
+        autoPas.setUseSortingThresholdBenchmark(_configuration.useSortingThresholdBenchmark.value);
         autoPas.setOutputSuffix(outputSuffix);
       });
 
@@ -260,12 +262,15 @@ void Simulation::run() {
   bool shouldLoadBalance = false;
 
   // Prepare the distributed particles and calculate all configured forces.
-  // This callback can later be passed to the time integrator.
   const auto forceEvaluator = [this, maximumSigma, &shouldLoadBalance](auto &particles) {
     _timers.distributedSynchronization.start();
     if (shouldLoadBalance) {
       const auto computationalLoad = static_cast<double>(_timers.computationalLoad.stop());
-      particles.prepareInteractions(computationalLoad);
+      if (_configuration.loadBalancer.value == LoadBalancerOption::all) {
+        particles.prepareInteractionsWithAllLoadBalancer(computationalLoad);
+      } else {
+        particles.prepareInteractions(computationalLoad);
+      }
     } else {
       particles.prepareInteractions();
     }
@@ -286,7 +291,7 @@ void Simulation::run() {
   MDFlexibleParticleOperations particleOperations{
       *_configuration.getParticlePropertiesLibrary(), _configuration.globalForce.value,
       _configuration.verletSkinRadius.value,          _configuration.verletRebuildFrequency.value,
-      _configuration.fastParticlesThrow.value,
+      _configuration.fastParticlesThrow.value,       _configuration.gravity.value,
   };
   autopasdm::timeintegration::StormerVerlet integrator;
 
@@ -303,8 +308,9 @@ void Simulation::run() {
     // computational work before distributed synchronization and only requests a balancing
     // step at the configured interval. AutoPasDM owns the actual geometry update,
     // resize, migration, and halo exchange.
-    shouldLoadBalance = _configuration.loadBalancer.value == LoadBalancerOption::invertedPressure and
-                        _configuration.deltaT.value != 0 and not _simulationIsPaused and
+    const bool usesAdaptiveLoadBalancer = _configuration.loadBalancer.value == LoadBalancerOption::invertedPressure or
+                                          _configuration.loadBalancer.value == LoadBalancerOption::all;
+    shouldLoadBalance = usesAdaptiveLoadBalancer and _configuration.deltaT.value != 0 and not _simulationIsPaused and
                         _iteration % _configuration.loadBalancingInterval.value == 0;
 
     if (_configuration.deltaT.value != 0 and not _simulationIsPaused) {
@@ -483,7 +489,7 @@ void Simulation::updateQuaternions() {
   _timers.quaternionUpdate.start();
   TimeDiscretization::calculateQuaternionsAndResetTorques(
       *_autoPasDMContainer, *(_configuration.getParticlePropertiesLibrary()), _configuration.deltaT.value,
-      _configuration.globalForce.value);
+      _configuration.globalForce.value, _configuration.gravity.value);
   _timers.quaternionUpdate.stop();
 }
 
@@ -585,6 +591,8 @@ void Simulation::logSimulationState() {
 }
 
 void Simulation::updateSimulationPauseState() {
+  using namespace autopas::utils::ArrayMath::literals;
+
   // If we are at the beginning of a tuning phase, we need to freeze the simulation
   if (_currentIterationIsTuningIteration and (not _previousIterationWasTuningIteration)) {
     std::cout << "Iteration " << _iteration << ": Freezing simulation for tuning phase. Starting tuning phase...\n";
@@ -596,8 +604,11 @@ void Simulation::updateSimulationPauseState() {
     std::cout << "Iteration " << _iteration << ": Resuming simulation after tuning phase.\n";
 
     // reset the forces which accumulated during the tuning phase
-    _autoPasDMContainer->applyToOwnedParticles(
-        [&](auto &particle) { particle.setF(_configuration.globalForce.value); });
+    const auto &properties = *_configuration.getParticlePropertiesLibrary();
+    _autoPasDMContainer->applyToOwnedParticles([&](auto &particle) {
+      particle.setF(_configuration.globalForce.value +
+                    _configuration.gravity.value * properties.getMolMass(particle.getTypeId()));
+    });
 
     // calculate the forces of the latest iteration again
     updateInteractionForces();

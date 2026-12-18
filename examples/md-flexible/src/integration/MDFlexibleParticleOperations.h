@@ -18,14 +18,15 @@ struct MDFlexibleParticleOperations {
   double verletSkinRadius;
   unsigned int verletRebuildFrequency;
   bool fastParticlesThrow;
+  std::array<double, 3> gravity{};
 
   // Set if any particle exceeds the Verlet displacement limit during the parallel update.
   mutable std::atomic_bool _particleTooFast{false};
 
   template <class Particle>
   void resetForce(Particle &particle) const {
-    // Set the force to the configured external force before pair forces are added.
-    particle.setF(globalForce);
+    using namespace autopas::utils::ArrayMath::literals;
+    particle.setF(globalForce + gravity * getMass(particle));
   }
 
   template <class Particle>

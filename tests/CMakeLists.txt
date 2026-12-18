@@ -5,12 +5,15 @@ add_executable(
     InvertedPressureTest.cpp
     ReflectiveBoundaryTest.cpp
     StormerVerletTest.cpp
+    MultisiteReflectiveBoundaryTest.cpp
+    MoleculeLJParticleSerializerTest.cpp
 )
 
 target_link_libraries(
     autopasdm_tests
     PRIVATE
         autopasdm
+        molecularDynamicsLibrary
         GTest::gtest_main
 )
 
@@ -41,8 +44,66 @@ function(add_autopasdm_mpi_gtest target test_name number_of_ranks)
             ${MPIEXEC_POSTFLAGS}
     )
     set_tests_properties("AutoPasDM/${test_name}" PROPERTIES PROCESSORS ${number_of_ranks})
+    autopasdm_disable_lsan_for_mpi_test("AutoPasDM/${test_name}")
 endfunction()
 
+add_executable(
+    autopasdm_multisite_migration_tests
+    MultisiteParticleMigrationTest.cpp
+    MPITestMain.cpp
+)
+
+target_link_libraries(
+    autopasdm_multisite_migration_tests
+    PRIVATE
+        autopasdm
+        molecularDynamicsLibrary
+        GTest::gtest
+        MPI::MPI_CXX
+)
+
+target_include_directories(
+    autopasdm_multisite_migration_tests
+    PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/../examples/md-flexible"
+)
+
+target_compile_features(autopasdm_multisite_migration_tests PRIVATE cxx_std_20)
+
+add_autopasdm_mpi_gtest(
+    autopasdm_multisite_migration_tests
+    MultisiteParticleMigrationTest.PreservesStateWhenParticleMigratesAcrossRankBoundary
+    2
+)
+
+add_executable(
+    autopasdm_multisite_interaction_tests
+    MultisiteInteractionTest.cpp
+    MPITestMain.cpp
+)
+
+target_link_libraries(
+    autopasdm_multisite_interaction_tests
+    PRIVATE
+        autopasdm
+        molecularDynamicsLibrary
+        GTest::gtest
+        MPI::MPI_CXX
+)
+
+target_include_directories(
+    autopasdm_multisite_interaction_tests
+    PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/../examples/md-flexible"
+)
+
+target_compile_features(autopasdm_multisite_interaction_tests PRIVATE cxx_std_20)
+
+add_autopasdm_mpi_gtest(
+    autopasdm_multisite_interaction_tests
+    MultisiteInteractionTest.ComputesSameForcesAndTorquesAcrossRankBoundary
+    2
+)
 
 add_executable(
     autopasdm_load_balancing_tests
@@ -275,8 +336,6 @@ add_autopasdm_mpi_gtest(
     4
 )
 
-
-
 add_executable(
     autopasdm_runtime_tests
     RuntimeTest.cpp
@@ -389,4 +448,77 @@ add_autopasdm_mpi_gtest(
     autopasdm_public_api_tests
     AutoPasDMTest.ComputesForcesAfterExplicitPreparation
     4
+)
+add_executable(
+    autopasdm_md_time_discretization_tests
+    MDTimeDiscretizationTest.cpp
+    "${CMAKE_CURRENT_SOURCE_DIR}/../examples/md-flexible/src/TimeDiscretization.cpp"
+    MPITestMain.cpp
+)
+
+target_link_libraries(
+    autopasdm_md_time_discretization_tests
+    PRIVATE
+        autopasdm
+        molecularDynamicsLibrary
+        GTest::gtest
+        MPI::MPI_CXX
+)
+
+target_include_directories(
+    autopasdm_md_time_discretization_tests
+    PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/../examples/md-flexible"
+)
+
+target_compile_features(autopasdm_md_time_discretization_tests PRIVATE cxx_std_20)
+
+add_autopasdm_mpi_gtest(
+    autopasdm_md_time_discretization_tests
+    MDTimeDiscretizationTest.AppliesMassScaledGravityAndGlobalForceToDistributedParticles
+    2
+)
+add_autopasdm_mpi_gtest(
+    autopasdm_md_time_discretization_tests
+    MDTimeDiscretizationTest.CalculatesGravityTorqueOnDistributedMultisiteMolecules
+    2
+)
+add_autopasdm_mpi_gtest(
+    autopasdm_md_time_discretization_tests
+    MDTimeDiscretizationTest.CalculatesVelocitiesForDistributedParticles
+    2
+)
+add_autopasdm_mpi_gtest(
+    autopasdm_md_time_discretization_tests
+    MDTimeDiscretizationTest.CalculatesAngularVelocitiesForDistributedMultisiteMolecules
+    2
+)
+
+add_executable(
+    autopasdm_thermostat_distributed_tests
+    ThermostatDistributedTest.cpp
+    MPITestMain.cpp
+)
+
+target_link_libraries(
+    autopasdm_thermostat_distributed_tests
+    PRIVATE
+        autopasdm
+        molecularDynamicsLibrary
+        GTest::gtest
+        MPI::MPI_CXX
+)
+
+target_include_directories(
+    autopasdm_thermostat_distributed_tests
+    PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/../examples/md-flexible"
+)
+
+target_compile_features(autopasdm_thermostat_distributed_tests PRIVATE cxx_std_20)
+
+add_autopasdm_mpi_gtest(
+    autopasdm_thermostat_distributed_tests
+    ThermostatDistributedTest.CalculatesAndAppliesGlobalTemperatureAcrossRanks
+    2
 )

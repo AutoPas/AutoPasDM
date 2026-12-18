@@ -48,14 +48,14 @@ if(AUTOPASDM_ENABLE_DETAILED_TIMERS)
     set(_autopasdm_enable_timers ON)
 endif()
 
-# The bundled md-flexible example currently supports the single-site particle
-# model only. This value has to be known while AutoPas' applicationLibrary is
-# configured.
 if(AUTOPASDM_BUILD_EXAMPLES)
     set(MD_FLEXIBLE_MODE "SINGLESITE" CACHE STRING "md-flexible particle mode")
-    if(NOT MD_FLEXIBLE_MODE STREQUAL "SINGLESITE")
+    set_property(CACHE MD_FLEXIBLE_MODE PROPERTY STRINGS SINGLESITE MULTISITE)
+
+    if(NOT MD_FLEXIBLE_MODE STREQUAL "SINGLESITE"
+        AND NOT MD_FLEXIBLE_MODE STREQUAL "MULTISITE")
         message(FATAL_ERROR
-            "The bundled AutoPasDM md-flexible example currently supports MD_FLEXIBLE_MODE=SINGLESITE only."
+            "MD_FLEXIBLE_MODE must be SINGLESITE or MULTISITE."
         )
     endif()
 endif()
@@ -152,6 +152,22 @@ if(AUTOPASDM_BUILD_TESTS)
         )
         FetchContent_MakeAvailable(googletest)
     endif()
+
+    if(TARGET gmock AND NOT TARGET GTest::gmock)
+        add_library(GTest::gmock ALIAS gmock)
+    endif()
+    if(NOT TARGET GTest::gmock)
+        message(FATAL_ERROR "md-flexible tests require GoogleTest's GMock target.")
+    endif()
+
+    # OpenMPI/PMIx and libevent leave small process-global allocations behind that LeakSanitizer
+    # reports after MPI_Finalize(). Keep AddressSanitizer enabled for MPI tests, but disable its
+    # leak check for those tests. Non-MPI tests continue to run with LeakSanitizer enabled.
+    function(autopasdm_disable_lsan_for_mpi_test test_name)
+        if(AUTOPAS_ENABLE_ADDRESS_SANITIZER)
+            set_property(TEST "${test_name}" APPEND PROPERTY ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0")
+        endif()
+    endfunction()
 
     add_subdirectory(tests)
 endif()
