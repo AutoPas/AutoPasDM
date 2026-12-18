@@ -39,7 +39,7 @@ bool updatePositionAndResetForces(ParticleType &particle,
       maxAllowedDistanceMovedSquared > 0) {
     const auto distanceMoved = std::sqrt(dot(displacement, displacement));
     AUTOPAS_OPENMP(critical) {
-      const auto newPosition = particle.getR() + displacement;
+      const auto newPosition = autopas::utils::ArrayMath::add(particle.getR(), displacement);
       std::cerr << "A particle moved farther than verletSkinPerTimestep/2: " << distanceMoved << " > "
                 << maxAllowedDistanceMoved << "\n"
                 << particle << "\nNew Position: [" << newPosition[0] << ", " << newPosition[1] << ", " << newPosition[2]
